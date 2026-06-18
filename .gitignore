@@ -216,3 +216,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project specific
+venv/
+checkpoints/
+logs/
+*.pth
+*.pt
+game/
+
+# Re-include the source game-engine package (the generic 'env/' rule above
+# would otherwise ignore it, especially on case-insensitive filesystems).
+!/env/
+!/env/**
