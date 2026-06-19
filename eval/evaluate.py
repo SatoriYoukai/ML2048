@@ -28,11 +28,22 @@ from env.game_2048 import Game2048
 def _load_dqn_agent(ckpt_path, device=None):
     from agents.dqn.agent import DQNAgent
     import torch
-    payload = torch.load(ckpt_path, map_location='cpu')
+    payload = torch.load(ckpt_path, map_location='cpu', weights_only=False)
     arch = payload.get('arch', 'cnn')
     agent = DQNAgent(arch=arch, device=device or 'cpu')
     agent.online.load_state_dict(payload['online'])
     agent.online.eval()
+    return agent
+
+
+def _load_ppo_agent(ckpt_path, device=None):
+    from agents.ppo.agent import PPOAgent
+    import torch
+    payload = torch.load(ckpt_path, map_location='cpu', weights_only=False)
+    arch = payload.get('arch', 'cnn')
+    agent = PPOAgent(arch=arch, device=device or 'cpu')
+    agent.model.load_state_dict(payload['model'])
+    agent.model.eval()
     return agent
 
 
@@ -191,13 +202,18 @@ def build_agent(name: str, args: argparse.Namespace) -> BaseAgent:
         if not args.checkpoint:
             raise ValueError("--checkpoint required for DQN agent")
         return _load_dqn_agent(args.checkpoint, device=getattr(args, 'device', None))
+    if name == "ppo":
+        if not args.checkpoint:
+            raise ValueError("--checkpoint required for PPO agent")
+        return _load_ppo_agent(args.checkpoint, device=getattr(args, 'device', None))
     raise ValueError(f"Unknown agent: {name}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a 2048 agent")
     parser.add_argument("--agent", required=True,
-                        choices=["random", "greedy", "expectimax", "dqn"])
+                        choices=["random", "greedy", "expectimax", "dqn",
+                                 "ppo"])
     parser.add_argument("--episodes", type=int, default=100)
     parser.add_argument("--seed", type=int, default=None,
                         help="Base seed; episode i uses seed+i if provided")
@@ -206,7 +222,9 @@ def main() -> None:
     parser.add_argument("--chance-samples", type=int, default=4,
                         help="Empty cells to expand at chance nodes (0=all)")
     parser.add_argument("--checkpoint", type=str, default=None,
-                        help="Path to DQN checkpoint (.pt)")
+                        help="Path to DQN/PPO checkpoint (.pt)")
+    parser.add_argument("--device", type=str, default=None,
+                        help="Torch device for neural agents")
     parser.add_argument("--max-steps", type=int, default=20000)
     parser.add_argument("--log-dir", type=str, default="logs/eval")
     parser.add_argument("--no-log", action="store_true",

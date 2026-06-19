@@ -7,6 +7,8 @@ Two architectures are provided:
     relationships between adjacent tiles that matter for merges.
   - DQN_MLP: simple multi-layer perceptron over the flattened one-hot board,
     used as a weaker architectural baseline.
+  - DQN_Transformer: tokenizes the 4x4 board and applies self-attention over
+    cells, used for the global-context architecture comparison.
 
 Both networks support the Dueling DQN head (separate value/advantage streams),
 which usually stabilises learning. Pass ``dueling=False`` for a plain head.
@@ -15,7 +17,6 @@ from __future__ import annotations
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 
 NUM_ACTIONS = 4
@@ -123,6 +124,60 @@ class DQN_MLP(nn.Module):
         return self.head(x)
 
 
+class DQN_Transformer(nn.Module):
+    """
+    Transformer Q-network over the 16 board cells.
+
+    Input:  (batch, 16, 4, 4) one-hot encoded board.
+    Tokens: 16 cells, each represented by its 16 tile channels.
+    Output: (batch, 4) Q-values.
+    """
+
+    def __init__(self, num_actions: int = NUM_ACTIONS,
+                 d_model: int = 128, nhead: int = 4,
+                 num_layers: int = 2, dim_feedforward: int = 256,
+                 hidden: int = 256, dropout: float = 0.0,
+                 dueling: bool = True):
+        super().__init__()
+        self.dueling = dueling
+        self.input_proj = nn.Linear(NUM_CHANNELS, d_model)
+        self.pos_embed = nn.Parameter(
+            torch.zeros(1, BOARD_SIZE * BOARD_SIZE, d_model)
+        )
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=d_model,
+            nhead=nhead,
+            dim_feedforward=dim_feedforward,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.encoder = nn.TransformerEncoder(
+            encoder_layer, num_layers=num_layers
+        )
+        self.norm = nn.LayerNorm(d_model)
+
+        if dueling:
+            self.head = _DuelingHead(d_model, hidden, num_actions)
+        else:
+            self.head = nn.Sequential(
+                nn.Linear(d_model, hidden),
+                nn.ReLU(inplace=True),
+                nn.Linear(hidden, num_actions),
+            )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # (B, C, H, W) -> (B, H*W, C)
+        x = x.permute(0, 2, 3, 1).reshape(
+            x.shape[0], BOARD_SIZE * BOARD_SIZE, NUM_CHANNELS
+        )
+        x = self.input_proj(x) + self.pos_embed
+        x = self.encoder(x)
+        x = self.norm(x).mean(dim=1)
+        return self.head(x)
+
+
 def build_network(arch: str, dueling: bool = True) -> nn.Module:
     """Factory: build a Q-network by architecture name."""
     arch = arch.lower()
@@ -130,4 +185,9 @@ def build_network(arch: str, dueling: bool = True) -> nn.Module:
         return DQN_CNN(dueling=dueling)
     if arch == "mlp":
         return DQN_MLP(dueling=dueling)
-    raise ValueError(f"Unknown architecture: {arch!r} (expected 'cnn' or 'mlp')")
+    if arch == "transformer":
+        return DQN_Transformer(dueling=dueling)
+    raise ValueError(
+        f"Unknown architecture: {arch!r} "
+        "(expected 'cnn', 'mlp', or 'transformer')"
+    )

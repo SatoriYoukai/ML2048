@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import torch
 
-from agents.dqn.networks import DQN_CNN, DQN_MLP, build_network
+from agents.dqn.networks import DQN_CNN, DQN_MLP, DQN_Transformer, build_network
 from agents.dqn.replay import ReplayBuffer, PrioritizedReplayBuffer
 from agents.dqn.agent import DQNAgent
 from env.wrapper import Env2048
@@ -27,8 +27,14 @@ class TestNetworks:
         out = net(x)
         assert out.shape == (2, 4)
 
+    def test_transformer_output_shape(self, obs_shape):
+        net = DQN_Transformer()
+        x = torch.randn(2, *obs_shape)
+        out = net(x)
+        assert out.shape == (2, 4)
+
     def test_build_network(self):
-        for arch in ("cnn", "mlp"):
+        for arch in ("cnn", "mlp", "transformer"):
             net = build_network(arch, dueling=True)
             assert net is not None
 

@@ -63,7 +63,8 @@ def evaluate_agent(agent: DQNAgent, episodes: int, seed: int) -> dict:
 def main() -> None:
     p = argparse.ArgumentParser(description="Train DQN on 2048")
     # Architecture / algorithm
-    p.add_argument("--arch", choices=["cnn", "mlp"], default="cnn")
+    p.add_argument("--arch", choices=["cnn", "mlp", "transformer"],
+                   default="cnn")
     p.add_argument("--no-dueling", action="store_true")
     p.add_argument("--no-double", action="store_true")
     p.add_argument("--prioritized", action="store_true")

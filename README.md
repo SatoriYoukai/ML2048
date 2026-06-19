@@ -1,5 +1,8 @@
 # ML2048
 
+Full GPU experiment results for DQN/PPO x MLP/CNN/Transformer are documented
+in [EXPERIMENTS.md](EXPERIMENTS.md).
+
 **使用机器学习训练AI玩2048游戏的实验项目**
 
 ## 项目概述
